@@ -1,49 +1,56 @@
 package com.roverz.pharmacymanagement.models;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.sql.Timestamp;
+import java.util.List;
 
-@Data
-@AllArgsConstructor
 @Entity
 @Table(name = "users", uniqueConstraints = {
-    @UniqueConstraint(columnNames = "email"),
-    @UniqueConstraint(columnNames = "mobileNumber")
+        @UniqueConstraint(columnNames = "email"),
+        @UniqueConstraint(columnNames = "mobile_number")
 })
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
 public class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
 
-    @NotBlank
-    @Column(nullable = false)
-    @Size(min = 3, max = 50)
-    private String userName;
+    @Column(nullable = false, length = 50)
+    private String firstName;
 
-    @NotBlank
-    @Email
+    @Column(length = 50)
+    private String lastName;
+
     @Column(nullable = false)
     private String email;
 
-    @NotBlank
-    @Pattern(regexp = "^\\d{10}$")
-    @Column(nullable = false)
+    @Column(nullable = false, name = "mobile_number")
     private String mobileNumber;
 
-    @NotBlank
     @Column(nullable = false)
-    @Size(min = 6)
-    private String password;
+    private String passwordHash;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Role role;
+
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<Address> addresses;
+
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
+    private List<Order> orders;
+
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
+    private List<LoyaltyLedger> loyaltyLedgers;
 
     @CreationTimestamp
     @Column(updatable = false)
@@ -52,6 +59,5 @@ public class User {
     @UpdateTimestamp
     private Timestamp updatedAt;
 
-    @Column
     private Timestamp lastLogin;
 }
