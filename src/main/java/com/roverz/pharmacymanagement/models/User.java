@@ -1,5 +1,6 @@
 package com.roverz.pharmacymanagement.models;
 
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -44,10 +45,13 @@ public class User {
     private Role role;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JsonManagedReference(value = "user-addresses")
     private List<Address> addresses;
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
+    @JsonManagedReference(value = "user-orders")
     private List<Order> orders;
+
 
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<LoyaltyLedger> loyaltyLedgers;
