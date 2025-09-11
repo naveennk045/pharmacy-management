@@ -1,6 +1,6 @@
 package com.roverz.pharmacymanagement.models;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -21,9 +21,10 @@ public class Address {
     private String city;
     private String state;
     private String postalCode;
+    private String country;
 
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
-    @JsonBackReference(value = "user-addresses")
+    @JsonIgnore  // Prevent circular reference
     private User user;
 }

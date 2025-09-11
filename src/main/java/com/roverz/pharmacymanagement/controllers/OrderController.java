@@ -1,10 +1,8 @@
 package com.roverz.pharmacymanagement.controllers;
 
-import com.roverz.pharmacymanagement.models.Order;
 import com.roverz.pharmacymanagement.models.OrderStatus;
 import com.roverz.pharmacymanagement.services.OrderService;
-import com.roverz.pharmacymanagement.dto.CreateOrderRequest;
-import com.roverz.pharmacymanagement.dto.UpdateOrderStatusRequest;
+import com.roverz.pharmacymanagement.dto.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -25,13 +23,13 @@ public class OrderController {
     @Autowired
     private OrderService orderService;
 
-    // Create a new order
+    // Create a new order - Updated to return OrderResponse DTO
     @PostMapping
     public ResponseEntity<?> createOrder(@RequestBody CreateOrderRequest orderRequest,
                                          Authentication authentication) {
         try {
             String username = authentication.getName();
-            Order createdOrder = orderService.createOrder(username, orderRequest);
+            OrderResponse createdOrder = orderService.createOrder(username, orderRequest);
             return new ResponseEntity<>(createdOrder, HttpStatus.CREATED);
         } catch (RuntimeException e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
@@ -41,9 +39,9 @@ public class OrderController {
         }
     }
 
-    // Get user's orders
+    // Get user's orders - Updated to return Page<OrderResponse>
     @GetMapping("/my-orders")
-    public ResponseEntity<Page<Order>> getUserOrders(
+    public ResponseEntity<Page<OrderResponse>> getUserOrders(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
@@ -51,11 +49,11 @@ public class OrderController {
             Authentication authentication) {
 
         String username = authentication.getName();
-        Page<Order> orders = orderService.getOrdersByUser(username, page, size, sortBy, sortDirection);
+        Page<OrderResponse> orders = orderService.getOrdersByUser(username, page, size, sortBy, sortDirection);
         return ResponseEntity.ok(orders);
     }
 
-    // Get all orders (admin only)
+    // Get all orders (admin only) - Updated to return Page<OrderResponse>
     @GetMapping("/admin/all")
     public ResponseEntity<?> getAllOrders(
             @RequestParam(defaultValue = "0") int page,
@@ -69,11 +67,11 @@ public class OrderController {
                     HttpStatus.FORBIDDEN);
         }
 
-        Page<Order> orders = orderService.getAllOrders(page, size, sortBy, sortDirection);
+        Page<OrderResponse> orders = orderService.getAllOrders(page, size, sortBy, sortDirection);
         return ResponseEntity.ok(orders);
     }
 
-    // Get order by ID
+    // Get order by ID - Updated to return OrderResponse
     @GetMapping("/{orderId}")
     public ResponseEntity<?> getOrderById(@PathVariable Long orderId,
                                           Authentication authentication) {
@@ -81,7 +79,7 @@ public class OrderController {
             String username = authentication.getName();
             boolean isAdmin = isAdmin(authentication);
 
-            Optional<Order> order = orderService.getOrderById(orderId, username, isAdmin);
+            Optional<OrderResponse> order = orderService.getOrderById(orderId, username, isAdmin);
             if (order.isPresent()) {
                 return ResponseEntity.ok(order.get());
             } else {
@@ -96,7 +94,7 @@ public class OrderController {
         }
     }
 
-    // Update order status (admin only)
+    // Update order status (admin only) - Updated to return OrderResponse
     @PutMapping("/{orderId}/status")
     public ResponseEntity<?> updateOrderStatus(@PathVariable Long orderId,
                                                @RequestBody UpdateOrderStatusRequest request,
@@ -107,7 +105,7 @@ public class OrderController {
         }
 
         try {
-            Order updatedOrder = orderService.updateOrderStatus(orderId, request.getStatus());
+            OrderResponse updatedOrder = orderService.updateOrderStatus(orderId, request.getStatus());
             return ResponseEntity.ok(updatedOrder);
         } catch (RuntimeException e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
@@ -117,7 +115,7 @@ public class OrderController {
         }
     }
 
-    // Cancel order
+    // Cancel order - Updated to return OrderResponse
     @PutMapping("/{orderId}/cancel")
     public ResponseEntity<?> cancelOrder(@PathVariable Long orderId,
                                          Authentication authentication) {
@@ -125,7 +123,7 @@ public class OrderController {
             String username = authentication.getName();
             boolean isAdmin = isAdmin(authentication);
 
-            Order cancelledOrder = orderService.cancelOrder(orderId, username, isAdmin);
+            OrderResponse cancelledOrder = orderService.cancelOrder(orderId, username, isAdmin);
             return ResponseEntity.ok(cancelledOrder);
         } catch (RuntimeException e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
@@ -135,7 +133,7 @@ public class OrderController {
         }
     }
 
-    // Get orders by status (admin only)
+    // Get orders by status (admin only) - Keep as is, returns List<Order>
     @GetMapping("/admin/status/{status}")
     public ResponseEntity<?> getOrdersByStatus(@PathVariable OrderStatus status,
                                                Authentication authentication) {
@@ -144,11 +142,11 @@ public class OrderController {
                     HttpStatus.FORBIDDEN);
         }
 
-        List<Order> orders = orderService.getOrdersByStatus(status);
+        List<OrderSummaryResponse> orders = orderService.getOrdersByStatusSummary(status);
         return ResponseEntity.ok(orders);
     }
 
-    // Get orders by date range (admin only)
+    // Get orders by date range (admin only) - Keep as is, returns List<Order>
     @GetMapping("/admin/date-range")
     public ResponseEntity<?> getOrdersByDateRange(@RequestParam String startDate,
                                                   @RequestParam String endDate,
@@ -158,23 +156,23 @@ public class OrderController {
                     HttpStatus.FORBIDDEN);
         }
 
-        List<Order> orders = orderService.getOrdersByDateRange(startDate, endDate);
+        List<OrderSummaryResponse> orders = orderService.getOrdersByDateRangeSummary(startDate, endDate);
         return ResponseEntity.ok(orders);
     }
 
-    // Get user's order history
+    // Get user's order history - Updated to return List<OrderResponse>
     @GetMapping("/history")
-    public ResponseEntity<List<Order>> getUserOrderHistory(Authentication authentication) {
+    public ResponseEntity<List<OrderResponse>> getUserOrderHistory(Authentication authentication) {
         String username = authentication.getName();
-        List<Order> orders = orderService.getUserOrderHistory(username);
+        List<OrderResponse> orders = orderService.getUserOrderHistoryResponse(username);
         return ResponseEntity.ok(orders);
     }
 
-    // Get user's pending orders
+    // Get user's pending orders - Updated to return List<OrderResponse>
     @GetMapping("/pending")
-    public ResponseEntity<List<Order>> getUserPendingOrders(Authentication authentication) {
+    public ResponseEntity<List<OrderResponse>> getUserPendingOrders(Authentication authentication) {
         String username = authentication.getName();
-        List<Order> orders = orderService.getUserPendingOrders(username);
+        List<OrderResponse> orders = orderService.getUserPendingOrdersResponse(username);
         return ResponseEntity.ok(orders);
     }
 
@@ -203,7 +201,7 @@ public class OrderController {
         return ResponseEntity.ok(new CountResponse(count));
     }
 
-    // Get recent orders (admin only)
+    // Get recent orders (admin only) - Updated to return summary
     @GetMapping("/admin/recent")
     public ResponseEntity<?> getRecentOrders(@RequestParam(defaultValue = "10") int limit,
                                              Authentication authentication) {
@@ -212,7 +210,7 @@ public class OrderController {
                     HttpStatus.FORBIDDEN);
         }
 
-        List<Order> orders = orderService.getRecentOrders(limit);
+        List<OrderSummaryResponse> orders = orderService.getRecentOrdersSummary(limit);
         return ResponseEntity.ok(orders);
     }
 
@@ -225,13 +223,26 @@ public class OrderController {
         return ResponseEntity.ok(new UserInfoResponse(username, authorities.toString()));
     }
 
+    // Get order statistics (admin only) - New endpoint
+    @GetMapping("/admin/statistics")
+    public ResponseEntity<?> getOrderStatistics(Authentication authentication) {
+        if (!isAdmin(authentication)) {
+            return new ResponseEntity<>("Access denied: Admin privileges required",
+                    HttpStatus.FORBIDDEN);
+        }
+
+        OrderStatisticsResponse stats = orderService.getOrderStatistics();
+        return ResponseEntity.ok(stats);
+    }
+
+    
     // Helper method to check if user is admin
     private boolean isAdmin(Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
     }
 
-    // Response DTOs
+    // Response DTOs (inner classes)
     public static class SalesResponse {
         private Double totalSales;
 

@@ -104,4 +104,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             "SUM(o.redeemedPoints) as totalPointsRedeemed " +
             "FROM Order o WHERE o.user = :user")
     List<Object[]> getUserOrderStatistics(@Param("user") User user);
+
+
+
+    // Count orders by user and status
+    Long countByUserAndStatus(User user, OrderStatus status);
+
+    // Find orders by user and status with count
+    @Query("SELECT COUNT(o) FROM Order o WHERE o.user = :user AND o.status = :status")
+    Long countOrdersByUserAndStatus(@Param("user") User user, @Param("status") OrderStatus status);
 }

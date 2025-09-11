@@ -1,6 +1,6 @@
 package com.roverz.pharmacymanagement.models;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -19,7 +19,7 @@ public class OrderItem {
 
     @ManyToOne
     @JoinColumn(name = "order_id", nullable = false)
-    @JsonBackReference(value = "order-items")
+    @JsonIgnore  // Prevent circular reference
     private Order order;
 
     @ManyToOne

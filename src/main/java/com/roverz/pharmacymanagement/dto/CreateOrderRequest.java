@@ -9,12 +9,11 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
-// Request DTO for creating a new order
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class CreateOrderRequest {
     private List<OrderItemRequest> items;
-    private Address shippingAddress;
+    private AddressRequest shippingAddress;
     private Double redeemedPoints;
 }

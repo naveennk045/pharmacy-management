@@ -1,7 +1,6 @@
 package com.roverz.pharmacymanagement.models;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -25,17 +24,12 @@ public class Order {
 
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
-    @JsonBackReference(value = "user-orders")
+    @JsonIgnore  // Prevent circular reference
     private User user;
 
     @ManyToOne
     @JoinColumn(name = "shipping_address_id")
-    @JsonManagedReference(value = "order-address")
     private Address shippingAddress;
-
-    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonManagedReference(value = "order-items")
-    private List<OrderItem> items;
 
     private Double totalAmount;
 
@@ -44,7 +38,8 @@ public class Order {
     @Enumerated(EnumType.STRING)
     private OrderStatus status;
 
-
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<OrderItem> items;
 
     @CreationTimestamp
     @Column(updatable = false)
@@ -52,4 +47,15 @@ public class Order {
 
     @UpdateTimestamp
     private Timestamp updatedAt;
+
+    // Helper methods to get user info without circular reference
+    @Transient
+    public String getUserUsername() {
+        return user != null ? user.getUsername() : null;
+    }
+
+    @Transient
+    public Long getUserId() {
+        return user != null ? user.getUserId() : null;
+    }
 }
