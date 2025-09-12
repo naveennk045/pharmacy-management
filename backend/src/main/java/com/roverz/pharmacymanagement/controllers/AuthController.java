@@ -1,6 +1,5 @@
 package com.roverz.pharmacymanagement.controllers;
 
-import com.roverz.pharmacymanagement.dto.LoginResponse;
 import com.roverz.pharmacymanagement.dto.RegisterRequest;
 import com.roverz.pharmacymanagement.services.AuthService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +22,7 @@ public class AuthController {
 
     // Login endpoint (basic auth already handles authentication)
     @GetMapping("/login")
-    public ResponseEntity<LoginResponse> login() {
-        return ResponseEntity.ok(new LoginResponse("Login successful!"));
+    public ResponseEntity<String> login() {
+        return ResponseEntity.ok("Login Successful");
     }
 }
