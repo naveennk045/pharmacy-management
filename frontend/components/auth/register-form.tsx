@@ -3,209 +3,222 @@
 import type React from "react"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { AuthService, type RegisterRequest } from "@/lib/auth"
-import { useRouter } from "next/navigation"
-import { Loader2, Pill } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { useAuth } from "@/hooks/use-auth"
+import { Loader2, Eye, EyeOff, CheckCircle } from "lucide-react"
+import Link from "next/link"
 
-interface RegisterFormProps {
-  onSuccess?: () => void
-}
-
-export function RegisterForm({ onSuccess }: RegisterFormProps) {
-  const [formData, setFormData] = useState<RegisterRequest>({
-    username: "",
+export function RegisterForm() {
+  const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
     email: "",
     mobileNumber: "",
     password: "",
-    role: "CUSTOMER",
+    confirmPassword: "",
   })
-  const [confirmPassword, setConfirmPassword] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [success, setSuccess] = useState(false)
+  const { register, error } = useAuth()
   const router = useRouter()
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData((prev) => ({
+      ...prev,
+      [e.target.name]: e.target.value,
+    }))
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setIsLoading(true)
-    setError("")
 
-    if (formData.password !== confirmPassword) {
-      setError("Passwords do not match")
-      setIsLoading(false)
+    if (formData.password !== formData.confirmPassword) {
       return
     }
 
-    try {
-      const authService = AuthService.getInstance()
-      await authService.register(formData)
+    setIsSubmitting(true)
 
-      if (onSuccess) {
-        onSuccess()
-      } else {
-        router.push("/auth/login?message=Registration successful")
-      }
+    try {
+      await register({
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        email: formData.email,
+        mobileNumber: formData.mobileNumber,
+        password: formData.password,
+      })
+
+      setSuccess(true)
+      setTimeout(() => {
+        router.push("/login")
+      }, 2000)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed")
+      // Error is handled by useAuth hook
     } finally {
-      setIsLoading(false)
+      setIsSubmitting(false)
     }
   }
 
-  const updateFormData = (field: keyof RegisterRequest, value: string) => {
-    setFormData((prev) => ({ ...prev, [field]: value }))
+  if (success) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4">
+        <Card className="w-full max-w-md">
+          <CardContent className="pt-6">
+            <div className="text-center space-y-4">
+              <CheckCircle className="h-16 w-16 text-green-500 mx-auto" />
+              <h2 className="text-2xl font-bold">Registration Successful!</h2>
+              <p className="text-muted-foreground">Your account has been created. Redirecting to login...</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
   }
 
   return (
-    <Card className="w-full max-w-md mx-auto shadow-xl border-0 bg-card">
-      <CardHeader className="space-y-4 text-center">
-        <div className="flex items-center justify-center gap-2 text-primary">
-          <Pill className="h-8 w-8" />
-          <span className="text-2xl font-bold font-montserrat">PharmaCare</span>
-        </div>
-        <CardTitle className="text-2xl font-montserrat font-bold">Create Account</CardTitle>
-        <CardDescription className="text-muted-foreground">
-          Join PharmaCare for premium healthcare services
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="firstName" className="text-sm font-medium">
-                First Name
-              </Label>
-              <Input
-                id="firstName"
-                type="text"
-                placeholder="John"
-                value={formData.firstName}
-                onChange={(e) => updateFormData("firstName", e.target.value)}
-                required
-                className="h-11"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lastName" className="text-sm font-medium">
-                Last Name
-              </Label>
-              <Input
-                id="lastName"
-                type="text"
-                placeholder="Doe"
-                value={formData.lastName}
-                onChange={(e) => updateFormData("lastName", e.target.value)}
-                required
-                className="h-11"
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="username" className="text-sm font-medium">
-              Username
-            </Label>
-            <Input
-              id="username"
-              type="text"
-              placeholder="johndoe"
-              value={formData.username}
-              onChange={(e) => updateFormData("username", e.target.value)}
-              required
-              className="h-11"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-sm font-medium">
-              Email
-            </Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="john@example.com"
-              value={formData.email}
-              onChange={(e) => updateFormData("email", e.target.value)}
-              required
-              className="h-11"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="mobileNumber" className="text-sm font-medium">
-              Mobile Number
-            </Label>
-            <Input
-              id="mobileNumber"
-              type="tel"
-              placeholder="+1234567890"
-              value={formData.mobileNumber}
-              onChange={(e) => updateFormData("mobileNumber", e.target.value)}
-              required
-              className="h-11"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="role" className="text-sm font-medium">
-              Account Type
-            </Label>
-            <Select
-              value={formData.role}
-              onValueChange={(value: "CUSTOMER" | "ADMIN") => updateFormData("role", value)}
-            >
-              <SelectTrigger className="h-11">
-                <SelectValue placeholder="Select account type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="CUSTOMER">Customer</SelectItem>
-                <SelectItem value="ADMIN">Administrator</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password" className="text-sm font-medium">
-              Password
-            </Label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="Create a strong password"
-              value={formData.password}
-              onChange={(e) => updateFormData("password", e.target.value)}
-              required
-              className="h-11"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword" className="text-sm font-medium">
-              Confirm Password
-            </Label>
-            <Input
-              id="confirmPassword"
-              type="password"
-              placeholder="Confirm your password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              className="h-11"
-            />
-          </div>
-          {error && <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">{error}</div>}
-          <Button type="submit" className="w-full h-11 font-medium" disabled={isLoading}>
-            {isLoading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Creating account...
-              </>
-            ) : (
-              "Create Account"
+    <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4">
+      <Card className="w-full max-w-md">
+        <CardHeader className="space-y-1">
+          <CardTitle className="text-2xl font-bold text-center">Create Account</CardTitle>
+          <CardDescription className="text-center">Join our pharmacy community</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
             )}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="firstName">First Name</Label>
+                <Input
+                  id="firstName"
+                  name="firstName"
+                  type="text"
+                  placeholder="John"
+                  value={formData.firstName}
+                  onChange={handleChange}
+                  required
+                  disabled={isSubmitting}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lastName">Last Name</Label>
+                <Input
+                  id="lastName"
+                  name="lastName"
+                  type="text"
+                  placeholder="Doe"
+                  value={formData.lastName}
+                  onChange={handleChange}
+                  required
+                  disabled={isSubmitting}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="john.doe@example.com"
+                value={formData.email}
+                onChange={handleChange}
+                required
+                disabled={isSubmitting}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="mobileNumber">Mobile Number</Label>
+              <Input
+                id="mobileNumber"
+                name="mobileNumber"
+                type="tel"
+                placeholder="+1 (555) 123-4567"
+                value={formData.mobileNumber}
+                onChange={handleChange}
+                required
+                disabled={isSubmitting}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Create a strong password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                  disabled={isSubmitting}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
+                  onClick={() => setShowPassword(!showPassword)}
+                  disabled={isSubmitting}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="confirmPassword">Confirm Password</Label>
+              <Input
+                id="confirmPassword"
+                name="confirmPassword"
+                type="password"
+                placeholder="Confirm your password"
+                value={formData.confirmPassword}
+                onChange={handleChange}
+                required
+                disabled={isSubmitting}
+              />
+              {formData.password && formData.confirmPassword && formData.password !== formData.confirmPassword && (
+                <p className="text-sm text-destructive">Passwords do not match</p>
+              )}
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isSubmitting || formData.password !== formData.confirmPassword}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Creating account...
+                </>
+              ) : (
+                "Create Account"
+              )}
+            </Button>
+          </form>
+
+          <div className="mt-6 text-center text-sm">
+            <span className="text-muted-foreground">Already have an account? </span>
+            <Link href="/login" className="text-primary hover:underline font-medium">
+              Sign in
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   )
 }

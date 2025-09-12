@@ -4,10 +4,7 @@ export interface User {
   firstName: string
   lastName: string
   email: string
-  mobileNumber: string
   role: "CUSTOMER" | "ADMIN"
-  createdAt: string
-  lastLogin?: string
 }
 
 export interface LoginCredentials {
@@ -15,37 +12,20 @@ export interface LoginCredentials {
   password: string
 }
 
-export interface RegisterRequest {
-  username: string
+export interface RegisterData {
   firstName: string
   lastName: string
   email: string
   mobileNumber: string
   password: string
-  role: "CUSTOMER" | "ADMIN"
 }
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080"
+const API_BASE_URL = "http://localhost:8080/api"
 
-export class AuthService {
-  private static instance: AuthService
-  private token: string | null = null
-
-  private constructor() {
-    if (typeof window !== "undefined") {
-      this.token = localStorage.getItem("auth_token")
-    }
-  }
-
-  static getInstance(): AuthService {
-    if (!AuthService.instance) {
-      AuthService.instance = new AuthService()
-    }
-    return AuthService.instance
-  }
-
-  async login(credentials: LoginCredentials): Promise<User> {
-    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+// Auth API functions
+export const authApi = {
+  async login(credentials: LoginCredentials): Promise<{ user: User; message: string }> {
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "GET",
       headers: {
         Authorization: `Basic ${btoa(`${credentials.username}:${credentials.password}`)}`,
@@ -57,19 +37,17 @@ export class AuthService {
       throw new Error("Invalid credentials")
     }
 
-    // Store credentials for future requests
-    this.token = btoa(`${credentials.username}:${credentials.password}`)
-    if (typeof window !== "undefined") {
-      localStorage.setItem("auth_token", this.token)
-      localStorage.setItem("username", credentials.username)
-    }
+    const data = await response.json()
 
-    // Get user info (you might need to implement this endpoint in your backend)
-    return this.getCurrentUser()
-  }
+    // Store credentials for subsequent requests
+    localStorage.setItem("auth_credentials", btoa(`${credentials.username}:${credentials.password}`))
+    localStorage.setItem("username", credentials.username)
 
-  async register(userData: RegisterRequest): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/api/auth/signup`, {
+    return data
+  },
+
+  async register(userData: RegisterData): Promise<string> {
+    const response = await fetch(`${API_BASE_URL}/auth/signup`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -81,50 +59,55 @@ export class AuthService {
       const error = await response.text()
       throw new Error(error || "Registration failed")
     }
-  }
 
-  async getCurrentUser(): Promise<User> {
-    if (!this.token) {
-      throw new Error("Not authenticated")
-    }
+    return await response.text()
+  },
 
-    // This is a mock implementation - you'll need to implement a user info endpoint
-    const username = typeof window !== "undefined" ? localStorage.getItem("username") : null
-    if (!username) {
-      throw new Error("No username found")
-    }
+  logout() {
+    localStorage.removeItem("auth_credentials")
+    localStorage.removeItem("username")
+    localStorage.removeItem("user_role")
+  },
 
-    return {
-      userId: 1,
-      username,
-      firstName: "User",
-      lastName: "Name",
-      email: `${username}@example.com`,
-      mobileNumber: "1234567890",
-      role: "CUSTOMER",
-      createdAt: new Date().toISOString(),
-    }
-  }
-
-  logout(): void {
-    this.token = null
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("auth_token")
-      localStorage.removeItem("username")
-    }
-  }
+  getAuthHeader(): string | null {
+    const credentials = localStorage.getItem("auth_credentials")
+    return credentials ? `Basic ${credentials}` : null
+  },
 
   isAuthenticated(): boolean {
-    return !!this.token
+    return !!localStorage.getItem("auth_credentials")
+  },
+
+  getUsername(): string | null {
+    return localStorage.getItem("username")
+  },
+}
+
+// API utility for authenticated requests
+export async function apiRequest(endpoint: string, options: RequestInit = {}) {
+  const authHeader = authApi.getAuthHeader()
+
+  if (!authHeader && !endpoint.includes("/auth/")) {
+    throw new Error("Authentication required")
   }
 
-  getAuthHeaders(): Record<string, string> {
-    if (!this.token) {
-      throw new Error("Not authenticated")
-    }
-    return {
-      Authorization: `Basic ${this.token}`,
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers: {
       "Content-Type": "application/json",
+      ...(authHeader && { Authorization: authHeader }),
+      ...options.headers,
+    },
+  })
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      authApi.logout()
+      window.location.href = "/login"
+      throw new Error("Session expired")
     }
+    throw new Error(`API Error: ${response.statusText}`)
   }
+
+  return response
 }

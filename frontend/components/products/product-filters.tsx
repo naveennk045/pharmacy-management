@@ -1,169 +1,173 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Slider } from "@/components/ui/slider"
-import { Badge } from "@/components/ui/badge"
-import { X, Filter } from "lucide-react"
-import type { ProductFilters } from "@/lib/products"
-import { ProductService } from "@/lib/products"
+import { Separator } from "@/components/ui/separator"
+import { productsApi } from "@/lib/api/products"
+import { X } from "lucide-react"
 
-interface ProductFiltersProps {
-  filters: ProductFilters
-  onFiltersChange: (filters: ProductFilters) => void
-  onClearFilters: () => void
-}
-
-export function ProductFiltersComponent({ filters, onFiltersChange, onClearFilters }: ProductFiltersProps) {
+export function ProductFilters() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const [categories, setCategories] = useState<string[]>([])
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([])
   const [priceRange, setPriceRange] = useState([0, 1000])
-  const [rating, setRating] = useState([0])
+  const [minRating, setMinRating] = useState(0)
 
   useEffect(() => {
-    const loadCategories = async () => {
-      try {
-        const productService = ProductService.getInstance()
-        const categoriesData = await productService.getAllCategories()
-        setCategories(categoriesData)
-      } catch (error) {
-        console.error("Failed to load categories:", error)
-      }
-    }
-    loadCategories()
-  }, [])
+    // Load categories
+    productsApi.getAllCategories().then(setCategories).catch(console.error)
 
-  const updateFilters = (newFilters: Partial<ProductFilters>) => {
-    onFiltersChange({ ...filters, ...newFilters })
+    // Initialize filters from URL params
+    const categoryParam = searchParams.get("category")
+    if (categoryParam) {
+      setSelectedCategories([categoryParam])
+    }
+
+    const minPriceParam = searchParams.get("minPrice")
+    const maxPriceParam = searchParams.get("maxPrice")
+    if (minPriceParam || maxPriceParam) {
+      setPriceRange([
+        minPriceParam ? Number.parseInt(minPriceParam) : 0,
+        maxPriceParam ? Number.parseInt(maxPriceParam) : 1000,
+      ])
+    }
+
+    const ratingParam = searchParams.get("minRating")
+    if (ratingParam) {
+      setMinRating(Number.parseFloat(ratingParam))
+    }
+  }, [searchParams])
+
+  const applyFilters = () => {
+    const params = new URLSearchParams(searchParams)
+
+    // Clear existing filter params
+    params.delete("category")
+    params.delete("minPrice")
+    params.delete("maxPrice")
+    params.delete("minRating")
+
+    // Add selected filters
+    if (selectedCategories.length > 0) {
+      params.set("category", selectedCategories[0]) // For simplicity, use first selected category
+    }
+
+    if (priceRange[0] > 0) {
+      params.set("minPrice", priceRange[0].toString())
+    }
+
+    if (priceRange[1] < 1000) {
+      params.set("maxPrice", priceRange[1].toString())
+    }
+
+    if (minRating > 0) {
+      params.set("minRating", minRating.toString())
+    }
+
+    router.push(`/products?${params.toString()}`)
   }
 
-  const hasActiveFilters = Object.values(filters).some((value) => value !== undefined && value !== "")
+  const clearFilters = () => {
+    setSelectedCategories([])
+    setPriceRange([0, 1000])
+    setMinRating(0)
+    router.push("/products")
+  }
+
+  const handleCategoryChange = (category: string, checked: boolean) => {
+    if (checked) {
+      setSelectedCategories([category]) // For simplicity, allow only one category
+    } else {
+      setSelectedCategories([])
+    }
+  }
 
   return (
-    <Card className="sticky top-4">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-        <CardTitle className="text-lg font-semibold flex items-center gap-2">
-          <Filter className="h-5 w-5" />
-          Filters
-        </CardTitle>
-        {hasActiveFilters && (
-          <Button variant="ghost" size="sm" onClick={onClearFilters} className="text-muted-foreground">
-            Clear All
+    <Card>
+      <CardHeader className="pb-4">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-lg">Filters</CardTitle>
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            <X className="h-4 w-4 mr-2" />
+            Clear
           </Button>
-        )}
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Search */}
-        <div className="space-y-2">
-          <Label htmlFor="search">Search Products</Label>
-          <Input
-            id="search"
-            placeholder="Search by name..."
-            value={filters.search || ""}
-            onChange={(e) => updateFilters({ search: e.target.value })}
-          />
+        {/* Categories */}
+        <div>
+          <Label className="text-sm font-medium mb-3 block">Categories</Label>
+          <div className="space-y-2">
+            {categories.map((category) => (
+              <div key={category} className="flex items-center space-x-2">
+                <Checkbox
+                  id={category}
+                  checked={selectedCategories.includes(category)}
+                  onCheckedChange={(checked) => handleCategoryChange(category, checked as boolean)}
+                />
+                <Label htmlFor={category} className="text-sm font-normal cursor-pointer">
+                  {category}
+                </Label>
+              </div>
+            ))}
+          </div>
         </div>
 
-        {/* Category */}
-        <div className="space-y-2">
-          <Label>Category</Label>
-          <Select
-            value={filters.category || "all"}
-            onValueChange={(value) => updateFilters({ category: value || undefined })}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="All categories" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {categories.map((category) => (
-                <SelectItem key={category} value={category}>
-                  {category}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Separator />
 
         {/* Price Range */}
-        <div className="space-y-3">
-          <Label>Price Range</Label>
-          <div className="px-2">
-            <Slider
-              value={priceRange}
-              onValueChange={(value) => {
-                setPriceRange(value)
-                updateFilters({ minPrice: value[0], maxPrice: value[1] })
-              }}
-              max={1000}
-              min={0}
-              step={10}
-              className="w-full"
-            />
-          </div>
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>${priceRange[0]}</span>
-            <span>${priceRange[1]}</span>
-          </div>
-        </div>
-
-        {/* Rating */}
-        <div className="space-y-3">
-          <Label>Minimum Rating</Label>
-          <div className="px-2">
-            <Slider
-              value={rating}
-              onValueChange={(value) => {
-                setRating(value)
-                updateFilters({ minRating: value[0] })
-              }}
-              max={5}
-              min={0}
-              step={0.5}
-              className="w-full"
-            />
-          </div>
-          <div className="text-sm text-muted-foreground">{rating[0]} stars and above</div>
-        </div>
-
-        {/* Active Filters */}
-        {hasActiveFilters && (
-          <div className="space-y-2">
-            <Label>Active Filters</Label>
-            <div className="flex flex-wrap gap-2">
-              {filters.category && filters.category !== "all" && (
-                <Badge variant="secondary" className="flex items-center gap-1">
-                  {filters.category}
-                  <X className="h-3 w-3 cursor-pointer" onClick={() => updateFilters({ category: undefined })} />
-                </Badge>
-              )}
-              {filters.search && (
-                <Badge variant="secondary" className="flex items-center gap-1">
-                  "{filters.search}"
-                  <X className="h-3 w-3 cursor-pointer" onClick={() => updateFilters({ search: undefined })} />
-                </Badge>
-              )}
-              {(filters.minPrice !== undefined || filters.maxPrice !== undefined) && (
-                <Badge variant="secondary" className="flex items-center gap-1">
-                  ${filters.minPrice || 0} - ${filters.maxPrice || 1000}
-                  <X
-                    className="h-3 w-3 cursor-pointer"
-                    onClick={() => updateFilters({ minPrice: undefined, maxPrice: undefined })}
-                  />
-                </Badge>
-              )}
-              {filters.minRating !== undefined && filters.minRating > 0 && (
-                <Badge variant="secondary" className="flex items-center gap-1">
-                  {filters.minRating}+ stars
-                  <X className="h-3 w-3 cursor-pointer" onClick={() => updateFilters({ minRating: undefined })} />
-                </Badge>
-              )}
+        <div>
+          <Label className="text-sm font-medium mb-3 block">Price Range</Label>
+          <div className="space-y-4">
+            <Slider value={priceRange} onValueChange={setPriceRange} max={1000} min={0} step={10} className="w-full" />
+            <div className="flex items-center space-x-2">
+              <Input
+                type="number"
+                placeholder="Min"
+                value={priceRange[0]}
+                onChange={(e) => setPriceRange([Number.parseInt(e.target.value) || 0, priceRange[1]])}
+                className="w-20"
+              />
+              <span className="text-muted-foreground">-</span>
+              <Input
+                type="number"
+                placeholder="Max"
+                value={priceRange[1]}
+                onChange={(e) => setPriceRange([priceRange[0], Number.parseInt(e.target.value) || 1000])}
+                className="w-20"
+              />
             </div>
           </div>
-        )}
+        </div>
+
+        <Separator />
+
+        {/* Rating */}
+        <div>
+          <Label className="text-sm font-medium mb-3 block">Minimum Rating</Label>
+          <Slider
+            value={[minRating]}
+            onValueChange={(value) => setMinRating(value[0])}
+            max={5}
+            min={0}
+            step={0.5}
+            className="w-full"
+          />
+          <div className="mt-2 text-sm text-muted-foreground">
+            {minRating > 0 ? `${minRating}+ stars` : "Any rating"}
+          </div>
+        </div>
+
+        <Button onClick={applyFilters} className="w-full">
+          Apply Filters
+        </Button>
       </CardContent>
     </Card>
   )

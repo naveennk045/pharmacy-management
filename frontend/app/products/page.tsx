@@ -1,116 +1,209 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { ProductGrid } from "@/components/products/product-grid"
-import { ProductFiltersComponent } from "@/components/products/product-filters"
+import { useSearchParams } from "next/navigation"
+import { CustomerHeader } from "@/components/layout/customer-header"
+import { ProductCard } from "@/components/products/product-card"
+import { ProductFilters } from "@/components/products/product-filters"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Pill, ShoppingCart, User, LogOut, Package } from "lucide-react"
-import type { Product, ProductFilters } from "@/lib/products"
-import { CartService } from "@/lib/cart"
-import Link from "next/link"
-import { AuthService } from "@/lib/auth"
-import { useRouter } from "next/navigation"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { productsApi, type PaginatedProducts } from "@/lib/api/products"
+import { Grid, List, ChevronLeft, ChevronRight } from "lucide-react"
 
 export default function ProductsPage() {
-  const [filters, setFilters] = useState<ProductFilters>({})
-  const [cartItemCount, setCartItemCount] = useState(0)
-  const router = useRouter()
+  const searchParams = useSearchParams()
+  const [products, setProducts] = useState<PaginatedProducts | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
+  const [sortBy, setSortBy] = useState("name")
+  const [sortDirection, setSortDirection] = useState("asc")
+  const [currentPage, setCurrentPage] = useState(0)
 
-  const cartService = CartService.getInstance()
-  const authService = AuthService.getInstance()
+  const loadProducts = async (page = 0) => {
+    setLoading(true)
+    try {
+      const searchQuery = searchParams.get("search")
+      const category = searchParams.get("category")
+
+      if (searchQuery) {
+        // Search products
+        const searchResults = await productsApi.searchProducts(searchQuery)
+        setProducts({
+          content: searchResults,
+          totalElements: searchResults.length,
+          totalPages: 1,
+          size: searchResults.length,
+          number: 0,
+        })
+      } else if (category) {
+        // Filter by category
+        const categoryResults = await productsApi.getProductsByCategory(category)
+        setProducts({
+          content: categoryResults,
+          totalElements: categoryResults.length,
+          totalPages: 1,
+          size: categoryResults.length,
+          number: 0,
+        })
+      } else {
+        // Get paginated products
+        const result = await productsApi.getProducts(page, 12, sortBy, sortDirection)
+        setProducts(result)
+      }
+    } catch (error) {
+      console.error("Failed to load products:", error)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
-    // Update cart count
-    setCartItemCount(cartService.getTotalItems())
+    loadProducts(currentPage)
+  }, [searchParams, sortBy, sortDirection, currentPage])
 
-    const unsubscribe = cartService.subscribe((items) => {
-      setCartItemCount(items.reduce((total, item) => total + item.quantity, 0))
-    })
-
-    return unsubscribe
-  }, [cartService])
-
-  const handleAddToCart = (product: Product) => {
-    cartService.addItem(product, 1)
+  const handleSortChange = (value: string) => {
+    const [field, direction] = value.split("-")
+    setSortBy(field)
+    setSortDirection(direction)
+    setCurrentPage(0)
   }
 
-  const handleViewDetails = (product: Product) => {
-    router.push(`/products/${product.productId}`)
-  }
-
-  const handleClearFilters = () => {
-    setFilters({})
-  }
-
-  const handleLogout = () => {
-    authService.logout()
-    router.push("/")
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page)
+    window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 text-primary">
-            <Pill className="h-8 w-8" />
-            <span className="text-2xl font-bold font-montserrat">PharmaCare</span>
-          </Link>
+      <CustomerHeader />
 
-          <div className="flex items-center gap-4">
-            <Link href="/orders">
-              <Button variant="outline" className="bg-transparent">
-                <Package className="h-4 w-4 mr-2" />
-                Orders
-              </Button>
-            </Link>
-            <Link href="/cart">
-              <Button variant="outline" className="relative bg-transparent">
-                <ShoppingCart className="h-4 w-4 mr-2" />
-                Cart
-                {cartItemCount > 0 && (
-                  <Badge variant="destructive" className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 text-xs">
-                    {cartItemCount}
-                  </Badge>
-                )}
-              </Button>
-            </Link>
-            <Button variant="ghost" size="sm">
-              <User className="h-4 w-4 mr-2" />
-              Profile
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleLogout}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Logout
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
       <div className="container mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold font-montserrat mb-2">Premium Medicines</h1>
-          <p className="text-muted-foreground text-lg">
-            Discover our curated collection of high-quality pharmaceutical products
-          </p>
-        </div>
+        <div className="flex gap-8">
+          {/* Sidebar Filters */}
+          <aside className="w-64 flex-shrink-0">
+            <ProductFilters />
+          </aside>
 
-        <div className="grid lg:grid-cols-4 gap-8">
-          {/* Filters Sidebar */}
-          <div className="lg:col-span-1">
-            <ProductFiltersComponent
-              filters={filters}
-              onFiltersChange={setFilters}
-              onClearFilters={handleClearFilters}
-            />
-          </div>
+          {/* Main Content */}
+          <main className="flex-1">
+            {/* Header */}
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h1 className="text-2xl font-bold">Products</h1>
+                {products && (
+                  <p className="text-muted-foreground">
+                    {products.totalElements} product{products.totalElements !== 1 ? "s" : ""} found
+                  </p>
+                )}
+              </div>
 
-          {/* Products Grid */}
-          <div className="lg:col-span-3">
-            <ProductGrid filters={filters} onAddToCart={handleAddToCart} onViewDetails={handleViewDetails} />
-          </div>
+              <div className="flex items-center space-x-4">
+                {/* View Mode Toggle */}
+                <div className="flex items-center border rounded-lg">
+                  <Button
+                    variant={viewMode === "grid" ? "default" : "ghost"}
+                    size="sm"
+                    onClick={() => setViewMode("grid")}
+                    className="rounded-r-none"
+                  >
+                    <Grid className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant={viewMode === "list" ? "default" : "ghost"}
+                    size="sm"
+                    onClick={() => setViewMode("list")}
+                    className="rounded-l-none"
+                  >
+                    <List className="h-4 w-4" />
+                  </Button>
+                </div>
+
+                {/* Sort Options */}
+                <Select value={`${sortBy}-${sortDirection}`} onValueChange={handleSortChange}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue placeholder="Sort by" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="name-asc">Name (A-Z)</SelectItem>
+                    <SelectItem value="name-desc">Name (Z-A)</SelectItem>
+                    <SelectItem value="price-asc">Price (Low to High)</SelectItem>
+                    <SelectItem value="price-desc">Price (High to Low)</SelectItem>
+                    <SelectItem value="rating-desc">Rating (High to Low)</SelectItem>
+                    <SelectItem value="createdAt-desc">Newest First</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Products Grid/List */}
+            {loading ? (
+              <div
+                className={viewMode === "grid" ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" : "space-y-4"}
+              >
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <Skeleton key={i} className="h-80 w-full" />
+                ))}
+              </div>
+            ) : products && products.content.length > 0 ? (
+              <>
+                <div
+                  className={viewMode === "grid" ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" : "space-y-4"}
+                >
+                  {products.content.map((product) => (
+                    <ProductCard key={product.productId} product={product} />
+                  ))}
+                </div>
+
+                {/* Pagination */}
+                {products.totalPages > 1 && (
+                  <div className="flex items-center justify-center space-x-2 mt-8">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handlePageChange(currentPage - 1)}
+                      disabled={currentPage === 0}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Previous
+                    </Button>
+
+                    <div className="flex items-center space-x-1">
+                      {Array.from({ length: Math.min(5, products.totalPages) }, (_, i) => {
+                        const pageNum = currentPage < 3 ? i : currentPage - 2 + i
+                        if (pageNum >= products.totalPages) return null
+
+                        return (
+                          <Button
+                            key={pageNum}
+                            variant={pageNum === currentPage ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => handlePageChange(pageNum)}
+                          >
+                            {pageNum + 1}
+                          </Button>
+                        )
+                      })}
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handlePageChange(currentPage + 1)}
+                      disabled={currentPage >= products.totalPages - 1}
+                    >
+                      Next
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">No products found matching your criteria.</p>
+              </div>
+            )}
+          </main>
         </div>
       </div>
     </div>

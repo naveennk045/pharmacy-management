@@ -1,245 +1,340 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { useParams, useSearchParams } from "next/navigation"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useParams, useRouter } from "next/navigation"
+import { CustomerHeader } from "@/components/layout/customer-header"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { CheckCircle, Package, Truck, MapPin, Calendar, CreditCard, Pill } from "lucide-react"
-import { OrderService, type OrderResponse } from "@/lib/orders"
-import Link from "next/link"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useAuth } from "@/hooks/use-auth"
+import { ordersApi, type OrderResponse } from "@/lib/api/orders"
+import { ArrowLeft, Package, MapPin, Calendar, Truck, CheckCircle } from "lucide-react"
 
-export default function OrderDetailsPage() {
+const statusColors = {
+  PENDING: "bg-yellow-100 text-yellow-800",
+  CONFIRMED: "bg-blue-100 text-blue-800",
+  SHIPPED: "bg-purple-100 text-purple-800",
+  DELIVERED: "bg-green-100 text-green-800",
+  CANCELLED: "bg-red-100 text-red-800",
+}
+
+const statusSteps = [
+  { status: "PENDING", label: "Order Placed", icon: Package },
+  { status: "CONFIRMED", label: "Confirmed", icon: CheckCircle },
+  { status: "SHIPPED", label: "Shipped", icon: Truck },
+  { status: "DELIVERED", label: "Delivered", icon: CheckCircle },
+]
+
+export default function OrderDetailPage() {
   const params = useParams()
-  const searchParams = useSearchParams()
+  const router = useRouter()
+  const { user, isLoading } = useAuth()
   const [order, setOrder] = useState<OrderResponse | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
 
-  const isSuccess = searchParams.get("success") === "true"
-  const orderService = OrderService.getInstance()
+  useEffect(() => {
+    if (!isLoading && !user) {
+      router.push("/login")
+    }
+  }, [user, isLoading, router])
 
   useEffect(() => {
     const loadOrder = async () => {
       try {
-        const orderData = await orderService.getOrderById(Number(params.id))
+        const orderId = Number.parseInt(params.id as string)
+        const orderData = await ordersApi.getOrderById(orderId)
         setOrder(orderData)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load order")
+      } catch (error) {
+        console.error("Failed to load order:", error)
       } finally {
         setLoading(false)
       }
     }
 
-    if (params.id) {
+    if (user) {
       loadOrder()
     }
-  }, [params.id, orderService])
+  }, [user, params.id])
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "PENDING":
-        return "bg-yellow-100 text-yellow-800"
-      case "CONFIRMED":
-        return "bg-blue-100 text-blue-800"
-      case "SHIPPED":
-        return "bg-purple-100 text-purple-800"
-      case "DELIVERED":
-        return "bg-green-100 text-green-800"
-      case "CANCELLED":
-        return "bg-red-100 text-red-800"
-      default:
-        return "bg-gray-100 text-gray-800"
+  const handleCancelOrder = async () => {
+    if (!order) return
+
+    if (confirm("Are you sure you want to cancel this order?")) {
+      try {
+        await ordersApi.cancelOrder(order.orderId)
+        // Reload order
+        const orderData = await ordersApi.getOrderById(order.orderId)
+        setOrder(orderData)
+      } catch (error) {
+        console.error("Failed to cancel order:", error)
+        alert("Failed to cancel order. Please try again.")
+      }
     }
   }
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "PENDING":
-        return <Calendar className="h-4 w-4" />
-      case "CONFIRMED":
-        return <CheckCircle className="h-4 w-4" />
-      case "SHIPPED":
-        return <Truck className="h-4 w-4" />
-      case "DELIVERED":
-        return <Package className="h-4 w-4" />
-      default:
-        return <Calendar className="h-4 w-4" />
-    }
+  const getStatusStepIndex = (status: string) => {
+    return statusSteps.findIndex((step) => step.status === status)
   }
 
-  if (loading) {
+  if (isLoading || loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading order details...</p>
+      <div className="min-h-screen bg-background">
+        <CustomerHeader />
+        <div className="container mx-auto px-4 py-8 max-w-4xl">
+          <Skeleton className="h-8 w-32 mb-6" />
+          <div className="space-y-6">
+            <Skeleton className="h-64" />
+            <Skeleton className="h-48" />
+          </div>
         </div>
       </div>
     )
   }
 
-  if (error || !order) {
+  if (!user || !order) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-destructive mb-4">{error || "Order not found"}</p>
-          <Link href="/products">
-            <Button variant="outline">Continue Shopping</Button>
-          </Link>
+      <div className="min-h-screen bg-background">
+        <CustomerHeader />
+        <div className="container mx-auto px-4 py-8 max-w-4xl">
+          <div className="text-center py-12">
+            <p className="text-muted-foreground">Order not found.</p>
+            <Button onClick={() => router.push("/orders")} className="mt-4">
+              Back to Orders
+            </Button>
+          </div>
         </div>
       </div>
     )
   }
+
+  const currentStepIndex = getStatusStepIndex(order.status)
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link href="/products" className="flex items-center gap-2 text-primary">
-            <Pill className="h-8 w-8" />
-            <span className="text-2xl font-bold font-montserrat">PharmaCare</span>
-          </Link>
-          <Link href="/products">
-            <Button variant="outline">Continue Shopping</Button>
-          </Link>
-        </div>
-      </header>
+      <CustomerHeader />
 
-      {/* Order Details */}
-      <div className="container mx-auto px-4 py-8">
-        {/* Success Message */}
-        {isSuccess && (
-          <Card className="mb-8 bg-green-50 border-green-200">
-            <CardContent className="p-6">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-                  <CheckCircle className="h-6 w-6 text-green-600" />
+      <div className="container mx-auto px-4 py-8 max-w-4xl">
+        {/* Header */}
+        <div className="flex items-center space-x-4 mb-8">
+          <Button variant="ghost" onClick={() => router.push("/orders")} className="p-0">
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to Orders
+          </Button>
+        </div>
+
+        {/* Order Header */}
+        <Card className="mb-6">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-2xl">Order #{order.orderId}</CardTitle>
+                <div className="flex items-center space-x-4 text-sm text-muted-foreground mt-2">
+                  <div className="flex items-center">
+                    <Calendar className="h-4 w-4 mr-1" />
+                    Placed on {new Date(order.createdAt).toLocaleDateString()}
+                  </div>
+                  <div className="flex items-center">
+                    <Package className="h-4 w-4 mr-1" />
+                    {order.items.length} item{order.items.length !== 1 ? "s" : ""}
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-xl font-bold text-green-800">Order Placed Successfully!</h2>
-                  <p className="text-green-700">
-                    Thank you for your order. We'll send you updates as your order progresses.
-                  </p>
-                </div>
+              </div>
+              <div className="text-right">
+                <Badge
+                  variant="secondary"
+                  className={`${statusColors[order.status as keyof typeof statusColors]} text-sm px-3 py-1`}
+                >
+                  {order.status}
+                </Badge>
+                <p className="text-2xl font-bold mt-2">${order.totalAmount.toFixed(2)}</p>
+              </div>
+            </div>
+          </CardHeader>
+        </Card>
+
+        {/* Order Status Timeline */}
+        {order.status !== "CANCELLED" && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>Order Status</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between">
+                {statusSteps.map((step, index) => {
+                  const Icon = step.icon
+                  const isCompleted = index <= currentStepIndex
+                  const isCurrent = index === currentStepIndex
+
+                  return (
+                    <div key={step.status} className="flex flex-col items-center flex-1">
+                      <div
+                        className={`
+                        w-10 h-10 rounded-full flex items-center justify-center mb-2
+                        ${isCompleted ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}
+                        ${isCurrent ? "ring-2 ring-primary ring-offset-2" : ""}
+                      `}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <p className={`text-sm text-center ${isCompleted ? "text-foreground" : "text-muted-foreground"}`}>
+                        {step.label}
+                      </p>
+                      {index < statusSteps.length - 1 && (
+                        <div
+                          className={`
+                          absolute top-5 left-1/2 w-full h-0.5 -z-10
+                          ${isCompleted ? "bg-primary" : "bg-muted"}
+                        `}
+                          style={{ transform: "translateX(50%)" }}
+                        />
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             </CardContent>
           </Card>
         )}
 
-        <div className="grid lg:grid-cols-3 gap-8">
-          {/* Order Summary */}
-          <div className="lg:col-span-2 space-y-6">
-            <Card className="border-0 shadow-lg">
+        <div className="grid lg:grid-cols-3 gap-6">
+          {/* Order Items */}
+          <div className="lg:col-span-2">
+            <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-2xl font-montserrat">Order #{order.orderId}</CardTitle>
-                  <Badge className={getStatusColor(order.status)}>
-                    <span className="flex items-center gap-1">
-                      {getStatusIcon(order.status)}
-                      {order.status}
-                    </span>
-                  </Badge>
-                </div>
-                <p className="text-muted-foreground">
-                  Placed on{" "}
-                  {new Date(order.createdAt).toLocaleDateString("en-US", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </p>
+                <CardTitle>Order Items</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                {order.items.map((item) => (
-                  <div key={item.orderItemId} className="flex gap-4 p-4 bg-muted/30 rounded-lg">
-                    <div className="w-16 h-16 bg-gradient-to-br from-primary/10 to-secondary/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                      <img
-                        src={`/abstract-geometric-shapes.png?height=64&width=64&query=${encodeURIComponent(item.product.name + " medicine")}`}
-                        alt={item.product.name}
-                        className="w-full h-full object-cover rounded-lg"
-                      />
+              <CardContent>
+                <div className="space-y-4">
+                  {order.items.map((item) => (
+                    <div key={item.orderItemId} className="flex items-center space-x-4 p-4 border rounded-lg">
+                      <div className="w-16 h-16 bg-muted rounded-lg overflow-hidden">
+                        <img
+                          src={`/abstract-geometric-shapes.png?key=order-detail&height=64&width=64&query=${encodeURIComponent(item.product.name)}`}
+                          alt={item.product.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium">{item.product.name}</h3>
+                        <p className="text-sm text-muted-foreground">{item.product.category}</p>
+                        <div className="flex items-center space-x-2 mt-1">
+                          <span className="text-sm">Quantity: {item.quantity}</span>
+                          <span className="text-sm">×</span>
+                          <span className="text-sm">${item.price.toFixed(2)}</span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-semibold">${(item.price * item.quantity).toFixed(2)}</p>
+                      </div>
                     </div>
-                    <div className="flex-1">
-                      <h3 className="font-semibold">{item.product.name}</h3>
-                      <p className="text-sm text-muted-foreground">Quantity: {item.quantity}</p>
-                      <p className="text-sm font-medium">${item.price.toFixed(2)} each</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-primary">${(item.price * item.quantity).toFixed(2)}</p>
-                    </div>
+                  ))}
+                </div>
+
+                <Separator className="my-4" />
+
+                {/* Order Summary */}
+                <div className="space-y-2">
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span>
+                      $
+                      {(order.totalAmount - order.totalAmount * 0.08 - (order.totalAmount >= 50 ? 0 : 9.99)).toFixed(2)}
+                    </span>
                   </div>
-                ))}
+                  <div className="flex justify-between">
+                    <span>Shipping</span>
+                    <span>{order.totalAmount >= 50 ? "FREE" : "$9.99"}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Tax</span>
+                    <span>${(order.totalAmount * 0.08).toFixed(2)}</span>
+                  </div>
+                  {order.redeemedPoints > 0 && (
+                    <div className="flex justify-between text-green-600">
+                      <span>Points Redeemed</span>
+                      <span>-${order.redeemedPoints.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <Separator />
+                  <div className="flex justify-between font-semibold text-lg">
+                    <span>Total</span>
+                    <span>${order.totalAmount.toFixed(2)}</span>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </div>
 
-          {/* Order Info */}
+          {/* Order Details Sidebar */}
           <div className="space-y-6">
-            <Card className="border-0 shadow-lg">
+            {/* Shipping Address */}
+            <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <CreditCard className="h-5 w-5" />
-                  Payment Summary
+                <CardTitle className="flex items-center">
+                  <MapPin className="h-5 w-5 mr-2" />
+                  Shipping Address
                 </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-sm space-y-1">
+                  <p className="font-medium">
+                    {order.user.firstName} {order.user.lastName}
+                  </p>
+                  <p>{order.shippingAddress.street}</p>
+                  <p>
+                    {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.postalCode}
+                  </p>
+                  <p>{order.shippingAddress.country}</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Order Actions */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Order Actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span>Subtotal</span>
-                  <span>${order.totalAmount.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span>Shipping</span>
-                  <span>FREE</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span>Tax</span>
-                  <span>$0.00</span>
-                </div>
-                {order.redeemedPoints && (
-                  <div className="flex justify-between text-sm text-green-600">
-                    <span>Points Redeemed</span>
-                    <span>-${order.redeemedPoints.toFixed(2)}</span>
-                  </div>
+                {order.status === "PENDING" && (
+                  <Button
+                    variant="outline"
+                    className="w-full text-destructive hover:text-destructive bg-transparent"
+                    onClick={handleCancelOrder}
+                  >
+                    Cancel Order
+                  </Button>
                 )}
-                <Separator />
-                <div className="flex justify-between font-bold text-lg">
-                  <span>Total</span>
-                  <span className="text-primary">${order.totalAmount.toFixed(2)}</span>
-                </div>
+                <Button variant="outline" className="w-full bg-transparent">
+                  Download Invoice
+                </Button>
+                <Button variant="outline" className="w-full bg-transparent">
+                  Contact Support
+                </Button>
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-lg">
+            {/* Order Timeline */}
+            <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <MapPin className="h-5 w-5" />
-                  Delivery Information
-                </CardTitle>
+                <CardTitle>Order Timeline</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <div>
-                  <p className="font-medium">Estimated Delivery</p>
-                  <p className="text-muted-foreground">3-5 business days</p>
-                </div>
-                <div>
-                  <p className="font-medium">Tracking</p>
-                  <p className="text-muted-foreground">
-                    {order.status === "SHIPPED" ? "Tracking number will be provided" : "Not yet shipped"}
-                  </p>
+              <CardContent>
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between">
+                    <span>Order Placed</span>
+                    <span>{new Date(order.createdAt).toLocaleDateString()}</span>
+                  </div>
+                  {order.status !== "PENDING" && (
+                    <div className="flex justify-between">
+                      <span>Last Updated</span>
+                      <span>{new Date(order.updatedAt).toLocaleDateString()}</span>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
-
-            {order.status === "PENDING" && (
-              <Button variant="outline" className="w-full bg-transparent">
-                Cancel Order
-              </Button>
-            )}
           </div>
         </div>
       </div>
